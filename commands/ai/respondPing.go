@@ -8,14 +8,14 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/ollama/ollama/api"
-	messagetracking "github.com/shawnyu5/debate_dragon_2.0/commands/messageTracking"
 	"github.com/shawnyu5/debate_dragon_2.0/config"
 	"github.com/shawnyu5/debate_dragon_2.0/db"
+	"github.com/shawnyu5/debate_dragon_2.0/models"
 )
 
 // RespondToPing when a user pings the bot, the pinged message is sent to AI for a response
 func RespondToPing(ctx context.Context, sess *discordgo.Session, msg *discordgo.MessageCreate) {
-	ollama, err := initOllamaClient()
+	ollama, err := InitOllamaClient()
 	if err != nil {
 		log.Errorf("failed to init ollama client: %s", err)
 		return
@@ -26,7 +26,7 @@ func RespondToPing(ctx context.Context, sess *discordgo.Session, msg *discordgo.
 		log.Fatalf("failed to get DB from context: %s", err)
 	}
 
-	discordMsgs, err := dbstore.GetChannelMessages(ctx, db.GetChannelMessagesParams{
+	dbMsgs, err := dbstore.GetChannelMessages(ctx, db.GetChannelMessagesParams{
 		ChannelID: pgtype.Text{
 			String: msg.ChannelID,
 			Valid:  true,
@@ -39,10 +39,13 @@ func RespondToPing(ctx context.Context, sess *discordgo.Session, msg *discordgo.
 		return
 	}
 
-	for _, msg := range discordMsgs {
-		richMsg, _ := messagetracking.DBMessageToRichMessage(msg)
-		log.Infof("Message: %s", richMsg.Content)
-	}
+	strMsgs := dBMessageToString(dbMsgs)
+	log.Infof("String messages: %s", strMsgs)
+
+	// for _, msg := range discordMsgs {
+	// 	richMsg, _ := models.DBMessageToSavedMessage(msg)
+	// 	log.Infof("Message: %s", richMsg.Content)
+	// }
 
 	cfg := config.LoadConfig()
 	stream := false
@@ -61,6 +64,7 @@ func RespondToPing(ctx context.Context, sess *discordgo.Session, msg *discordgo.
 	// 	Logprobs:        false,
 	// 	TopLogprobs:     0,
 	// }
+
 	req := &api.GenerateRequest{
 		Model: cfg.Ollama.Model,
 		// TODO: provide conversation context
@@ -89,4 +93,17 @@ func RespondToPing(ctx context.Context, sess *discordgo.Session, msg *discordgo.
 		log.Error("Not responding to ping")
 	}
 
+}
+
+// dBMessageToString convert a list of DB messages to a flat string
+func dBMessageToString(dbMsgs []db.Message) string {
+	allMsg := ""
+
+	for _, msg := range dbMsgs {
+		// TODO: should probs handle error here
+		msg, _ := models.DBMessageToSavedMessage(msg)
+		allMsg = fmt.Sprintf("%s\n<@%s>: %s", allMsg, msg.AuthorID, msg.Content)
+	}
+
+	return allMsg
 }

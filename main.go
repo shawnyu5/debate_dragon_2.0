@@ -102,6 +102,7 @@ func main() {
 	}
 
 	log.Infof("Download primary AI model")
+
 	ai.DownloadModelsOnStartup(context.Background(), ollama)
 
 	if cfg.LogLevel == "debug" {
@@ -118,13 +119,13 @@ func main() {
 	})
 
 	// On message delete event
-	dg.AddHandler(func(_ *discordgo.Session, mess *discordgo.MessageDelete) {
+	dg.AddHandler(func(s *discordgo.Session, mess *discordgo.MessageDelete) {
 		messagetracking.TrackDeletedMessage(ctx, mess)
 	})
 
 	// On message create event
 	dg.AddHandler(func(sess *discordgo.Session, msg *discordgo.MessageCreate) {
-		messagetracking.TrackAllSentMessage(store, msg)
+		messagetracking.TrackAllSentMessage(ctx, msg)
 		messagetracking.Pinged(ctx, sess, msg, func(ctx context.Context) {
 			ai.RespondToPing(ctx, sess, msg)
 		})

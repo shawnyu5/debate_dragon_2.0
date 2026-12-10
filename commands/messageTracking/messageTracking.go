@@ -37,9 +37,13 @@ func PrepareMessageForDB(msg *discordgo.Message) ([]byte, error) {
 }
 
 // TrackAllSentMessage tracks all sent messages in all guilds, up to 1000 messages total
-func TrackAllSentMessage(store *db.Store, msg *discordgo.MessageCreate) {
+func TrackAllSentMessage(ctx context.Context, msg *discordgo.MessageCreate) {
 	log.Infof("Storing message in DB: \"%s\" from user @%s", msg.Content, msg.Author.Username)
 	log.Debugf("Got discord message: %+v", msg.Message)
+	store, err := db.StoreFromContext(ctx)
+	if err != nil {
+		log.Fatalf("failed to get DB store from context: %s", err)
+	}
 
 	if msg.Content == "" {
 		log.Warn("Message empty, not storing in DB")
