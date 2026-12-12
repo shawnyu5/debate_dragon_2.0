@@ -41,6 +41,16 @@
           "type": "boolean",
           "nullable": false,
           "default": "false"
+        },
+        {
+          "name": "message_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "channel_id",
+          "type": "text",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -105,6 +115,16 @@
           ]
         },
         {
+          "name": "messages_message_id_not_null",
+          "type": "n",
+          "def": "NOT NULL message_id",
+          "table": "public.messages",
+          "referenced_table": "",
+          "columns": [
+            "message_id"
+          ]
+        },
+        {
           "name": "messages_metadata_not_null",
           "type": "n",
           "def": "NOT NULL metadata",
@@ -129,7 +149,7 @@
   ],
   "driver": {
     "name": "postgres",
-    "database_version": "PostgreSQL 18.3 (Debian 18.3-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "database_version": "PostgreSQL 18.3 (Debian 18.3-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
     "meta": {
       "current_schema": "public",
       "search_paths": [

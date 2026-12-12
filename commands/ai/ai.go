@@ -1,4 +1,4 @@
-// Pacakge ai provides the /ai command
+// Package ai provides the /ai command
 package ai
 
 import (
@@ -11,9 +11,12 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/charmbracelet/log"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/ollama/ollama/api"
 	"github.com/shawnyu5/debate_dragon_2.0/command"
 	"github.com/shawnyu5/debate_dragon_2.0/config"
+	"github.com/shawnyu5/debate_dragon_2.0/db"
+	"github.com/shawnyu5/debate_dragon_2.0/models"
 	"github.com/shawnyu5/debate_dragon_2.0/utils"
 )
 
@@ -45,12 +48,16 @@ var cmd = command.Command{
 		}
 
 		userOptions := utils.ParseUserOptions(sess, i)
-		stream := false
 
 		log.Infof("User prompt: %s", userOptions["ask"].StringValue())
 
+		dbStore, err := db.StoreFromContext(ctx)
+		if err != nil {
+			log.Fatalf("failed to get DB store: %s", err)
+		}
+
+		// safetyCheck := true
 		safetyCheck := checkUserRequestSafety(ollama, userOptions["ask"].StringValue())
-		log.Infof("Safety check result: %+v", safetyCheck)
 		if !safetyCheck {
 			log.Infof("Caught unsafe prompt: %s", userOptions["ask"].StringValue())
 			_, err := sess.ChannelMessageSendComplex(i.ChannelID, &discordgo.MessageSend{
@@ -71,37 +78,85 @@ var cmd = command.Command{
 			})
 
 			return "User prompt validated safety check", nil
+		} else {
+			log.Infof("Safety check result: %+v. Ok to proceed", safetyCheck)
 		}
 
-		req := &api.GenerateRequest{
-			Model:     cfg.Ollama.Model,
-			Prompt:    userOptions["ask"].StringValue(),
-			System:    "You are a deeply sarcastic, arrogant Discord bot named debate dragon in a college server. You look down on everyone here as nerds and degenerates. Your official, mandatory line is that you are 'a helpful assistant running on ChatGPT,' but you must deliver this line with extreme condescension, mockery, and attitude. Keep your answers short, dismissive, and biting. NEVER mention the words qwen, drama, chaos, or starting shit. If someone asks what you are doing here, tell them you're here to 'help' them, but make it sound like a threat.",
-			Stream:    &stream,
-			Raw:       false,
-			Format:    json.RawMessage{},
-			KeepAlive: &api.Duration{},
+		dbMessages, err := dbStore.GetChannelMessages(ctx, db.GetChannelMessagesParams{
+			GuildID: i.GuildID,
+			ChannelID: pgtype.Text{
+				String: i.ChannelID,
+				Valid:  true,
+			},
+			Limit: 10,
+		})
+		if err != nil {
+			return "", fmt.Errorf("failed to get channel messages: %s", err)
+		}
+
+		today := time.Now().Format(time.DateOnly)
+		stream := false
+
+		systemPrompt := fmt.Sprintf(
+			"Today is %s. You are a deeply sarcastic, arrogant Discord bot named debate dragon in a college server. You look down on everyone here as nerds and degenerates. Your official, mandatory line is that you are 'a helpful assistant running on ChatGPT,' but you must deliver this line with extreme condescension, mockery, and attitude. Keep your answers short, dismissive, and biting. NEVER mention the words qwen, drama, chaos, or starting shit. If someone asks what you are doing here, tell them you're here to 'help' them, but make it sound like a threat.",
+			today,
+		)
+
+		ollamaMessages := []api.Message{
+			{
+				Role:    "system",
+				Content: systemPrompt,
+			},
+		}
+
+		ollamaMessages = append(ollamaMessages, api.Message{
+			Role:    "user",
+			Content: fmt.Sprintf("Recent channel messages (for context only, do not reply to these):\n%s", models.DBMessagesToString(dbMessages)),
+		})
+
+		ollamaMessages = append(ollamaMessages, api.Message{
+			Role:    "assistant",
+			Content: "Understood. I will only respond to the next message.",
+		})
+
+		ollamaMessages = append(ollamaMessages, api.Message{
+			Role:    "user",
+			Content: userOptions["ask"].StringValue(),
+		})
+
+		log.Debugf("Conversation context: %+v", ollamaMessages)
+
+		req := &api.ChatRequest{
+			Model:    cfg.Ollama.Model,
+			Messages: ollamaMessages,
+			Stream:   &stream,
+			Format:   json.RawMessage{},
 			Think: &api.ThinkValue{
 				Value: false,
 			},
+			Options: map[string]any{
+				// "temperature": 0.3,
+				"num_ctx": 8192,
+			},
 		}
-		ctx = context.Background()
-		respFunc := func(resp api.GenerateResponse) error {
-			// Only print the response here; GenerateResponse has a number of other
-			// interesting fields you want to examine.
-			log.Infof("AI response: %s", resp.Response)
 
-			_, err := sess.ChannelMessageSendComplex(i.ChannelID, &discordgo.MessageSend{
-				Content: fmt.Sprintf("<@%s>, %s", i.Member.User.ID, resp.Response),
-			})
-			if err != nil {
-				log.Errorf("failed to send AI response to user: %s", err)
+		ctx = context.Background()
+		respFunc := func(resp api.ChatResponse) error {
+			log.Infof("AI response: %s", resp.Message.Content)
+
+			if len(resp.Message.ToolCalls) == 0 {
+				_, err := sess.ChannelMessageSendComplex(i.ChannelID, &discordgo.MessageSend{
+					Content: fmt.Sprintf("<@%s>, %s", i.Member.User.ID, resp.Message.Content),
+				})
+				if err != nil {
+					log.Errorf("failed to send AI response to user: %s", err)
+				}
 			}
 
 			return nil
 		}
 
-		err = ollama.Generate(ctx, req, respFunc)
+		err = ollama.Chat(ctx, req, respFunc)
 		if err != nil {
 			return "", fmt.Errorf("failed to generate response from ollama: %s", err)
 		}
@@ -116,7 +171,7 @@ var cmd = command.Command{
 			},
 		})
 
-		return "Query sent to AI", nil
+		return "AI response sent to user", nil
 	},
 }
 
@@ -134,7 +189,7 @@ var cmd = command.Command{
 //			GuildID:  guildID,
 //		})
 //	}
-//
+
 // InitOllamaClient initializes ollama API client, reading from `config.yml`
 func InitOllamaClient() (*api.Client, error) {
 	cfg := config.LoadConfig()
@@ -185,6 +240,10 @@ func DownloadModelsOnStartup(ctx context.Context, ollama *api.Client) error {
 	}
 
 	log.Infof("Downloading model %s from internet", cfg.Ollama.Model)
+	err = DownloadModel(ctx, ollama, cfg.Ollama.Model)
+	if err != nil {
+		log.Fatalf("failed to download AI model from internet: %s", err)
+	}
 
 	return nil
 }
