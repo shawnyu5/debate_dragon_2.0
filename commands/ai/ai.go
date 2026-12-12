@@ -88,7 +88,7 @@ var cmd = command.Command{
 				String: i.ChannelID,
 				Valid:  true,
 			},
-			Limit: 6,
+			Limit: 10,
 		})
 		if err != nil {
 			return "", fmt.Errorf("failed to get channel messages: %s", err)
