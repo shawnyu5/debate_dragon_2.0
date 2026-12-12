@@ -14,6 +14,8 @@ Table containing all messages send in all guilds this bot is in
 | metadata | jsonb |  | false |  |  | JSON encoded string, containg other properties, such as image and attachments |
 | created_at | timestamp with time zone | now() | false |  |  | Timestamp the message was created at |
 | deleted | boolean | false | false |  |  |  |
+| message_id | text |  | false |  |  |  |
+| channel_id | text |  | true |  |  |  |
 
 ## Constraints
 
@@ -24,6 +26,7 @@ Table containing all messages send in all guilds this bot is in
 | messages_deleted_not_null | n | NOT NULL deleted |
 | messages_guild_id_not_null | n | NOT NULL guild_id |
 | messages_id_not_null | n | NOT NULL id |
+| messages_message_id_not_null | n | NOT NULL message_id |
 | messages_metadata_not_null | n | NOT NULL metadata |
 | messages_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 
