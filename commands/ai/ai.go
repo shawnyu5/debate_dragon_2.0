@@ -185,6 +185,10 @@ func DownloadModelsOnStartup(ctx context.Context, ollama *api.Client) error {
 	}
 
 	log.Infof("Downloading model %s from internet", cfg.Ollama.Model)
+	err = DownloadModel(ctx, ollama, cfg.Ollama.Model)
+	if err != nil {
+		log.Fatalf("failed to download AI model from internet: %s", err)
+	}
 
 	return nil
 }
